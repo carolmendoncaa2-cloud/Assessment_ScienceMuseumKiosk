@@ -49,9 +49,11 @@ Raw CSV rows **must not be hard-deleted**. Instead, a build-time or ingestion ET
 ## 4. Proposed Interactive Kiosk Modes
 
 ### Mode A: Visual "Curiosity Wall" & Faceted Explorer *(Primary Browse)*
-* Full-screen responsive image grid with idle/attract animation and *"Surprise Me"* random spotlight.
+* Full-screen responsive image grid with a **silent Attract Mode** loop (slow-moving collection highlights + *"Touch to explore"* prompt) and a *"Surprise Me"* random spotlight.
+* **Progressive disclosure & shallow navigation:** Keep navigation flat (2–3 taps max from Home with persistent **Home** and **Back** buttons). Show a photo + concise 1–2 sentence hook first, letting visitors expand full specifications, provenance, and related items on demand.
 * Touch-friendly filter chips: **Era/Decade**, **Object Type** (normalized `object_name`), **Maker**, **Material**, and full-text search across `title`/`description`.
-* Default view hides collapsed sub-parts/batches behind parent cards to avoid clutter.
+* Default view hides collapsed sub-parts/batches behind parent cards to avoid clutter, offering **component drill-down** inside parent cards (preferable over deep pinch-to-zoom because source images are `medium_thumbnail_*` resolution).
+* **QR Code "Send to Phone" handoff:** Every exhibit detail card generates a QR code (linking to the corresponding Science Museum Group Collection record via `uid`) so visitors can bookmark items for reading after leaving the kiosk.
 
 ### Mode B: Interactive Computing Timeline (`1830`–`2023`)
 * Scrubbable era bands: *1830–1949 Mechanical & Early Theory*, *1950–1969 Mainframes & Valves*, *1970–1979 Minicomputers & Calculators*, *1980–1989 Home Micros & PCs*, *1990–2009 Portables, Web & Biometrics*, *2010–2023 Making, 3D Printing & AI/IoT*.
@@ -75,9 +77,22 @@ Raw CSV rows **must not be hard-deleted**. Instead, a build-time or ingestion ET
 
 ---
 
-## 5. Non-Functional & Kiosk Requirements
+## 5. Market Research & Museum Kiosk UX Standards
 
-* **Offline-first media:** Kiosk must not fail if external network access to `coimages.sciencemuseumgroup.org.uk` is unavailable.
-* **Touch & accessibility:** Large hit targets (≥48×48px), high-contrast typography, screen-reader / keyboard navigation support, and automatic idle reset (e.g., return to attract screen after inactivity).
-* **Attribution compliance:** Every image modal/card must display `image_credit`, `image_copyright`, and `image_licence` (`CC BY-NC-SA 4.0`).
-* **Non-destructive data handling:** Preserve `Computing and Data Processing Exhibits.csv` as read-only source data; keep all transformations deterministic and reproducible.
+Informed by interactive installations at technology museums (including the Science Museum London and Computer History Museum) and museum kiosk accessibility standards:
+
+* **Attract Mode & Audio Discipline:**
+  * Run a silent-by-default, high-contrast visual attract loop with slow motion and clear touch affordances (*"Touch to explore"*); avoid flashing animations or open-speaker audio that bleeds into the gallery.
+* **Dwell Time & Auto-Reset:**
+  * Support both **45–90 second** quick exploration loops (high-traffic browse/quiz) and **3–7 minute** deep dives (Story Trails), without requiring long standing reads.
+  * Trigger an **inactivity reset** after **45–90 seconds** of no input, displaying a ~10-second *"Still exploring?"* countdown before returning cleanly to the attract screen.
+* **Touch Ergonomics & Universal Accessibility (ADA / WCAG Alignment):**
+  * **Generous touch targets:** Minimum `48×48px` hit areas with ample padding; target ~`75 mm` (`3 in`) width for primary kiosk actions to accommodate tremors and varying touch precision.
+  * **Reachability:** Place primary navigation and interactive controls within ADA wheelchair reach ranges (`15–48 in` from the floor) on physical kiosk hardware.
+  * **Visual & language inclusivity:** Provide a high-contrast mode, dynamic font-size scaling, non-color-only status cues, plain-language copy, and a top-bar **multilingual toggle** where relevant. Any future audio/video additions must include captions and headphone/directional audio support.
+* **Offline-First Reliability & Attribution:**
+  * Pre-cache `image_url` thumbnails locally so the kiosk never fails if external network access to `coimages.sciencemuseumgroup.org.uk` is unavailable.
+  * Every image modal/card must display `image_credit`, `image_copyright`, and `image_licence` (`CC BY-NC-SA 4.0`).
+* **Privacy-Safe Analytics & Data Integrity:**
+  * Log anonymous interaction metrics (most-tapped exhibits, story trail completion, idle resets, language selection) to guide curatorial updates without collecting visitor PII.
+  * Preserve `Computing and Data Processing Exhibits.csv` as read-only source data; keep all ETL transformations deterministic and reproducible.

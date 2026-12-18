@@ -60,6 +60,16 @@ The dataset naturally supports several exhibition stories and kiosk interactions
 
 ---
 
+## Kiosk UX & Market Research Alignment
+
+Informed by museum interactive benchmarks (such as the Science Museum London and Computer History Museum) and universal design standards, [`SPEC.md`](./SPEC.md) incorporates:
+* **Silent Attract Loop & Inactivity Reset:** Visual-only attract mode with a 45–90 second idle reset and *"Still exploring?"* prompt.
+* **Progressive Disclosure & QR Handoff:** Short initial cards (2–3 taps deep max) with expandable details and QR codes to save items to a visitor's phone.
+* **Component Drill-Down:** Parent–child exhibit inspection suited to `medium_thumbnail_*` imagery rather than extreme micro-zoom.
+* **Accessibility & Offline Resilience:** Large touch targets, high-contrast/font-scaling toggles, ADA reach-zone layout, local image caching, and anonymous usage analytics.
+
+---
+
 ## Data Curation Principles
 
 * **Do not hard-delete rows:** All 1,089 `uid` and `identifier` values represent distinct catalogued artifacts or sub-parts.
