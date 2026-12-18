@@ -6,8 +6,8 @@ Instructions and repository invariants for AI coding agents and developers worki
 
 ## 1. Repository Purpose & Source of Truth
 
-* This repository houses the dataset and planning/specification artifacts for a museum exhibition kiosk based on the Science Museum Group Collection.
-* **`Computing and Data Processing Exhibits.csv` is the canonical raw input.** Never overwrite, row-delete, or manually mutate it in-place when building application features. Write a separate ETL/normalization script that outputs processed data (e.g., to `data/` or `dist/`) while leaving the raw CSV untouched.
+* This repository houses the dataset and planning/specification artifacts for a **100% Python (NiceGUI)** museum exhibition kiosk targeting a **16:9 landscape touchscreen**, based on the Science Museum Group Collection.
+* **`Computing and Data Processing Exhibits.csv` is the canonical raw input.** Never overwrite, row-delete, or manually mutate it in-place when building application features. Write a separate Python ETL script (`etl.py`) that outputs processed data (`data/exhibits.json`) while leaving the raw CSV untouched.
 
 ---
 
@@ -27,14 +27,16 @@ Before writing parsers, UI components, or analytics for `Computing and Data Proc
    * `material`, `place`, and `maker` mix `;` and `,` delimiters; `place` uses commas inside hierarchical addresses (`City, County, Country`).
    * `date` includes ranges (`1971-1978`), `circa` prefixes, semicolon-separated years (`1984; 1983`), and textual decades (`circa 1940s-circa 1950s`). Never assume `date` casts cleanly to `int`.
 5. **Multiline CSV fields:**
-   * `15` descriptions contain embedded newline/carriage-return characters. Always use a proper RFC-4180 CSV parser (e.g., Python `csv` or `papaparse`), never naive `line.split(',')`.
-6. **Image licensing & attribution:**
+   * `15` descriptions contain embedded newline/carriage-return characters. Always use Python's RFC-4180 `csv` module (`csv.DictReader`), never naive `line.split(',')`.
+6. **Image licensing, attribution & default exclusions:**
    * `1,085/1,089` images are licensed `CC BY-NC-SA 4.0`. Always render `image_credit` and `image_copyright` on detail views.
-   * `4` records (`1956-152`, `2010-5003`, `Y2005.95.1`, `Y1990.145`) lack `image_licence`—gate them behind a `licence_verified` check before public exhibition use.
+   * `4` records (`1956-152`, `2010-5003`, `Y2005.95.1`, `Y1990.145`) lack `image_licence`—gate them behind `licence_verified: false` and exclude them from the public kiosk by default alongside sensitive/off-topic outliers (`curatorial_included: false`, see [`SPEC.md`](./SPEC.md)).
 
 ---
 
 ## 3. Working Conventions
+
+* **Keep the stack pure Python:** Implement ETL, UI (**NiceGUI**), QR generation, and tests in Python without introducing a separate JavaScript/Node frontend build unless explicitly requested.
 
 * **Keep raw data clean in git:** Check `git diff` before committing to ensure editor line-ending changes to `Computing and Data Processing Exhibits.csv` are not accidentally committed.
 * **Track newly discovered data bugs:** Log any newly spotted dataset errors, broken image URLs, or curatorial anomalies in [`sometimes-soon/errors.md`](./sometimes-soon/errors.md).

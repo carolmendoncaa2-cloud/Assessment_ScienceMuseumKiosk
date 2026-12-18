@@ -1,6 +1,6 @@
 # Science Museum Kiosk — Computing & Data Processing Exhibition
 
-An interactive museum exhibition kiosk project built around the Science Museum Group Collection dataset (`Computing and Data Processing Exhibits.csv`).
+An interactive **100% Python** museum exhibition kiosk project (using **NiceGUI**) built around the Science Museum Group Collection dataset (`Computing and Data Processing Exhibits.csv`), targeting a **16:9 landscape touchscreen** at a dedicated gallery station.
 
 ## Repository Contents
 
@@ -62,11 +62,11 @@ The dataset naturally supports several exhibition stories and kiosk interactions
 
 ## Kiosk UX & Market Research Alignment
 
-Informed by museum interactive benchmarks (such as the Science Museum London and Computer History Museum) and universal design standards, [`SPEC.md`](./SPEC.md) incorporates:
-* **Silent Attract Loop & Inactivity Reset:** Visual-only attract mode with a 45–90 second idle reset and *"Still exploring?"* prompt.
-* **Progressive Disclosure & QR Handoff:** Short initial cards (2–3 taps deep max) with expandable details and QR codes to save items to a visitor's phone.
-* **Component Drill-Down:** Parent–child exhibit inspection suited to `medium_thumbnail_*` imagery rather than extreme micro-zoom.
-* **Accessibility & Offline Resilience:** Large touch targets, high-contrast/font-scaling toggles, ADA reach-zone layout, local image caching, and anonymous usage analytics.
+Informed by museum interactive benchmarks (such as the Science Museum London and Computer History Museum) and universal design standards, [`SPEC.md`](./SPEC.md) specifies a **NiceGUI (Python)** kiosk tailored for mixed visitors and families (`3–7 min` dwell time):
+* **Core MVP Views:** Silent **Attract Loop**, **Visual Curiosity Wall** (with era, object type, maker, and material filters), **Interactive Computing Timeline (`1830`–`2023`)**, and **6 Curated Story Trails**.
+* **Progressive Disclosure & QR Handoff:** Short initial cards (2–3 taps deep max) with expandable details, parent–child component drill-down suited to `medium_thumbnail_*` imagery, and QR codes to save items to a visitor's phone.
+* **Accessibility & Offline Resilience:** `60s` inactivity reset (*"Still exploring?"*), large touch targets, high-contrast/font-scaling toggles, ADA reach-zone layout, local image caching, and anonymous usage analytics.
+* **Default Curatorial Filtering:** Excludes the 4 records missing `image_licence` and sensitive/off-topic outliers by default in ETL while preserving the raw CSV untouched.
 
 ---
 
