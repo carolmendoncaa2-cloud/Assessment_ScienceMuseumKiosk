@@ -34,11 +34,40 @@ Before writing parsers, UI components, or analytics for `Computing and Data Proc
 
 ---
 
-## 3. Working Conventions
+## 3. Agent Rules & Behavioral Standards
 
-* **Keep the stack pure Python:** Implement ETL, UI (**NiceGUI**), QR generation, and tests in Python without introducing a separate JavaScript/Node frontend build unless explicitly requested.
+### 3.1 Coding Standards
+* **Clean, readable, standard module layout:** Structure Python modules consistently in the following order:
+  1. Module docstring and imports
+  2. Constants (`UPPER_SNAKE_CASE`)
+  3. Module-level / global configuration variables (kept minimal)
+  4. Helper functions and classes (`snake_case` for functions/variables, `PascalCase` for classes, with concise docstrings)
+  5. `main()` entrypoint function
+  6. `if __name__ == "__main__": main()` guard
+* **Consistent naming & zero duplication:** Follow PEP 8 naming conventions across all files, reuse existing helper functions and NiceGUI UI components wherever possible, and extract shared logic rather than duplicating code blocks.
+* **Accessible, offline-resilient kiosk code:** Ensure UI components support large touch targets, keyboard/screen-reader accessibility, idle inactivity resets, and local cached image fallbacks.
 
-* **Keep raw data clean in git:** Check `git diff` before committing to ensure editor line-ending changes to `Computing and Data Processing Exhibits.csv` are not accidentally committed.
-* **Track newly discovered data bugs:** Log any newly spotted dataset errors, broken image URLs, or curatorial anomalies in [`sometimes-soon/errors.md`](./sometimes-soon/errors.md).
-* **Verify claims against actual files/scripts:** Do not hardcode exhibit counts or metadata assumptions without running a script against the CSV.
-* **Keep UI/kiosk code accessible and offline-resilient:** Support local image caching/fallbacks, keyboard/touch accessibility, and idle reset for museum floor hardware.
+### 3.2 General Behavior
+* **Understand before editing:** Read relevant code, documentation, and dataset constraints before making changes.
+* **Do not make assumptions:** Always consult [`README.md`](./README.md), [`SPEC.md`](./SPEC.md), and [`sometimes-soon/errors.md`](./sometimes-soon/errors.md) to confirm requirements, data shapes, and curatorial exclusions.
+* **Propose first & clarify ambiguity:** Explain the proposed implementation approach prior to editing files, and ask the user for clarification whenever requirements or edge cases are ambiguous.
+
+### 3.3 Project Structure
+* **Follow existing layout & keep docs in sync:** Adhere to the project folder and module layout defined in [`SPEC.md`](./SPEC.md) (`etl.py`, `app.py`, `ui/`, `data/`, `assets/`, `tests/`), and update [`README.md`](./README.md), [`SPEC.md`](./SPEC.md), and [`sometimes-soon/errors.md`](./sometimes-soon/errors.md) whenever functionality or newly discovered data issues change.
+* **No unnecessary files or folders:** Do not create extra directories, temporary scratch files, or redundant modules outside the agreed structure.
+* **Keep the stack pure Python:** Implement ETL, UI (**NiceGUI**), QR generation, and tests in Python without introducing a separate JavaScript/Node build unless explicitly requested.
+
+### 3.4 Restrictions
+* **Preserve existing functionality:** Never delete or disable existing features without explicit user permission.
+* **Protect existing files & dependencies:** Do not overwrite existing files unintentionally (especially `Computing and Data Processing Exhibits.csv`, checking `git diff` before commits) and do not introduce new third-party dependencies without permission or clear explanation.
+* **Protect sensitive information:** Never expose credentials, API keys, tokens, private paths, or visitor PII in code, logs, analytics, or commits.
+
+### 3.5 Testing & Verification
+* **Test all significant changes:** Write and run automated tests (`pytest`) and runtime/smoke checks for ETL, grouping, licensing filters, and UI behavior after changes.
+* **Verify before claiming completion:** Check for syntax, runtime, and data-invariant errors before marking any task complete.
+* **Report tests & limitations transparently:** Explicitly explain which tests were executed, their exact scope/results, and any remaining limitations, edge cases, or errors.
+
+### 3.6 Communication
+* **Summarize changes clearly:** Provide a concise summary of all modified/created files and behaviors after completing a task.
+* **Explain technical decisions:** Document and explain meaningful architectural choices, trade-offs, and data-handling rules.
+* **Never claim unverified success:** Never state that code, tests, or builds work until you have run and directly observed the verification output.
