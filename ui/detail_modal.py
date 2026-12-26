@@ -9,7 +9,7 @@ import qrcode
 import qrcode.image.svg
 from nicegui import ui
 
-from ui.state import KioskState, log_kiosk_event, resolve_image_src
+from ui.state import PLACEHOLDER_IMAGE, KioskState, log_kiosk_event, resolve_image_src
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -38,6 +38,16 @@ def build_qr_svg(uid: str) -> str:
     return svg_text.replace("<svg ", '<svg class="kiosk-qr-svg" aria-label="QR code to save exhibit on phone" ', 1)
 
 
+def attach_image_fallback(img: ui.image) -> ui.image:
+    """Attach a client-side error handler falling back to the local offline SVG."""
+    def _on_error() -> None:
+        if img.source != PLACEHOLDER_IMAGE:
+            img.set_source(PLACEHOLDER_IMAGE)
+
+    img.on("error", _on_error)
+    return img
+
+
 def render_exhibit_card(
     exhibit: dict[str, Any],
     state: KioskState,
@@ -52,7 +62,7 @@ def render_exhibit_card(
         "click", lambda _, item=exhibit: on_open(item)
     ):
         with ui.element("div").classes("relative w-full h-44 bg-slate-900/60 overflow-hidden"):
-            ui.image(img_src).classes("w-full h-full object-cover")
+            attach_image_fallback(ui.image(img_src).classes("w-full h-full object-cover"))
             ui.label(exhibit["date_display"]).classes(
                 "absolute top-2 left-2 px-2.5 py-1 rounded-full text-xs font-semibold kiosk-badge-date"
             )
@@ -126,8 +136,10 @@ class ExhibitDetailModal:
             with ui.element("div").classes("w-full grid grid-cols-1 md:grid-cols-12 gap-6 p-6 max-h-[75vh] overflow-y-auto"):
                 # Left column: Photo + Attribution + QR
                 with ui.column().classes("md:col-span-5 gap-4"):
-                    ui.image(resolve_image_src(exhibit)).classes(
-                        "w-full h-64 object-contain rounded-xl bg-slate-950/60 p-2"
+                    attach_image_fallback(
+                        ui.image(resolve_image_src(exhibit)).classes(
+                            "w-full h-64 object-contain rounded-xl bg-slate-950/60 p-2"
+                        )
                     )
                     with ui.card().classes("w-full p-3 kiosk-subpanel gap-1"):
                         ui.label("Image Attribution & Licence").classes("text-xs font-bold uppercase tracking-wide opacity-75")
@@ -177,8 +189,10 @@ class ExhibitDetailModal:
                                         "p-2.5 cursor-pointer kiosk-subpanel hover:opacity-90"
                                     ).on("click", lambda _, c=child: self.open(c)):
                                         with ui.row().classes("items-center gap-2 no-wrap"):
-                                            ui.image(resolve_image_src(child)).classes(
-                                                "w-12 h-12 object-cover rounded shrink-0"
+                                            attach_image_fallback(
+                                                ui.image(resolve_image_src(child)).classes(
+                                                    "w-12 h-12 object-cover rounded shrink-0"
+                                                )
                                             )
                                             with ui.column().classes("gap-0.5 min-w-0"):
                                                 ui.label(child["title"]).classes("text-xs font-bold line-clamp-1")

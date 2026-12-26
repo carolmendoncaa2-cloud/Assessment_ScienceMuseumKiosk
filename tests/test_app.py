@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 
-from nicegui import Client
+import httpx
+import nicegui.storage
+import pytest
+from nicegui import Client, core
+from nicegui.testing import User
 
 import app as kiosk_app
 from ui.attract import render_attract_view
@@ -125,6 +130,76 @@ def test_build_qr_svg_and_anonymous_analytics(tmp_path: Path) -> None:
     assert entry["details"] == {"uid": "co8415027"}
 
 
+def test_analytics_log_rotation_and_timer_cleanup(tmp_path: Path) -> None:
+    """Analytics logs rotate cleanly when max_bytes is reached and timers cancel on leave."""
+    log_file = tmp_path / "analytics.jsonl"
+    for i in range(6):
+        log_kiosk_event("navigate", {"step": i}, log_path=log_file, max_bytes=100)
+    rotated = tmp_path / "analytics.jsonl.1"
+    assert log_file.exists()
+    assert rotated.exists()
+
+    class DummyTimer:
+        def __init__(self) -> None:
+            self.cancelled = False
+
+        def cancel(self) -> None:
+            self.cancelled = True
+
+    catalog = MuseumCatalog(EXHIBITS_JSON_PATH)
+    state = KioskState(catalog=catalog)
+    dummy = DummyTimer()
+    state.attract_timer = dummy
+    state.navigate("wall", record_history=False)
+    assert dummy.cancelled is True
+    assert state.attract_timer is None
+
+
+@pytest.mark.anyio
+async def test_e2e_kiosk_navigation_with_nicegui_user() -> None:
+    """Simulate visitor flow across Attract, Curiosity Wall, Modal, Timeline, and Trails."""
+    with Client.auto_index_client:
+        importlib.reload(kiosk_app)
+    core.app.config.add_run_config(
+        reload=False,
+        title=kiosk_app.APP_TITLE,
+        viewport="",
+        favicon=None,
+        dark=True,
+        language="en-US",
+        binding_refresh_interval=0.1,
+        reconnect_timeout=3.0,
+        message_history_length=1000,
+        tailwind=True,
+        prod_js=True,
+        show_welcome_message=False,
+    )
+    nicegui.storage.set_storage_secret("test-kiosk-secret")
+    try:
+        async with core.app.router.lifespan_context(core.app):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(core.app), base_url="http://test"
+            ) as client:
+                user = User(client)
+                await user.open("/")
+                await user.should_see("Computing & Data Processing")
+
+                user.find("Explore Curiosity Wall").click()
+                await user.should_see("Showing 24 of 868 curated exhibits")
+
+                user.find("Surprise Me").click()
+                await user.should_see("Send to Your Phone")
+                user.find("Close").click()
+
+                user.find("Timeline").click()
+                await user.should_see("1830–1949 — Mechanical & Early Theory")
+
+                user.find("Story Trails").click()
+                await user.should_see("Choose a Story Trail")
+    finally:
+        core.app.reset()
+
+
 def test_app_module_syntax_and_catalog_ready() -> None:
     """app.py exposes configured catalog and NiceGUI page entrypoint cleanly."""
     assert len(kiosk_app.CATALOG.top_level_exhibits) == 868
@@ -144,4 +219,4 @@ def test_all_views_and_detail_modal_render_without_error() -> None:
         render_trails_view(state, modal.open)
         ctl = next(e for e in catalog.top_level_exhibits if e["identifier"] == "Y1984.170")
         modal.open(ctl)
-        modal.dialog.close()
+        assert modal.dialog.value is True

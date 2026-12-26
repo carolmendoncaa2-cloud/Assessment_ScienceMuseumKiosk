@@ -157,6 +157,9 @@ def kiosk_page() -> None:
     state.on_open_detail = detail_modal.open
 
     root = ui.element("div").classes("kiosk-root w-full")
+    root.on("pointerdown", state.touch, throttle=1.0)
+    root.on("wheel", state.touch, throttle=1.0)
+    root.on("keydown", state.touch, throttle=1.0)
     idle_dialog = ui.dialog()
     idle_state = {"prompt_open": False, "countdown": INACTIVITY_COUNTDOWN_SECONDS}
     idle_countdown_label: ui.label | None = None

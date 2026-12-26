@@ -96,7 +96,8 @@ def render_attract_view(
             idx_holder["index"] += 1
             draw_spotlight()
 
-        ui.timer(ROTATE_INTERVAL_SECONDS, advance_spotlight)
+        state.cancel_attract_timer()
+        state.attract_timer = ui.timer(ROTATE_INTERVAL_SECONDS, advance_spotlight)
 
         # Bottom Touch CTA Bar
         with ui.row().classes("w-full items-center justify-between flex-wrap gap-4"):

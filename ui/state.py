@@ -18,6 +18,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 EXHIBITS_JSON_PATH = BASE_DIR / "data" / "exhibits.json"
 ASSETS_DIR = BASE_DIR / "assets"
 ANALYTICS_LOG_PATH = BASE_DIR / "data" / "analytics.jsonl"
+ANALYTICS_MAX_BYTES = 1_048_576  # 1 MiB local rotation cap
 PLACEHOLDER_IMAGE = "/assets/placeholder.svg"
 
 INACTIVITY_PROMPT_SECONDS = 60.0
@@ -150,8 +151,9 @@ def log_kiosk_event(
     event_type: str,
     details: dict[str, Any] | None = None,
     log_path: Path = ANALYTICS_LOG_PATH,
+    max_bytes: int = ANALYTICS_MAX_BYTES,
 ) -> None:
-    """Append an anonymous local analytics event without storing any visitor PII."""
+    """Append an anonymous local analytics event with bounded file rotation (no PII)."""
     entry = {
         "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "event": event_type,
@@ -159,6 +161,11 @@ def log_kiosk_event(
     }
     try:
         log_path.parent.mkdir(parents=True, exist_ok=True)
+        if log_path.exists() and log_path.stat().st_size >= max_bytes:
+            rotated = log_path.with_suffix(f"{log_path.suffix}.1")
+            if rotated.exists():
+                rotated.unlink()
+            log_path.replace(rotated)
         with log_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError:
@@ -189,8 +196,18 @@ class KioskState:
     high_contrast: bool = False
     large_text: bool = False
     last_activity: float = field(default_factory=time.monotonic)
+    attract_timer: Any = None
     on_change: Callable[[], None] | None = None
     on_open_detail: Callable[[dict[str, Any]], None] | None = None
+
+    def cancel_attract_timer(self) -> None:
+        """Cancel any active Attract Screen timer to prevent duplicate timers."""
+        if self.attract_timer is not None:
+            try:
+                self.attract_timer.cancel()
+            except Exception:
+                pass
+            self.attract_timer = None
 
     def touch(self) -> None:
         """Record user interaction to reset the inactivity timer."""
@@ -199,6 +216,8 @@ class KioskState:
     def navigate(self, target_view: str, record_history: bool = True) -> None:
         """Switch kiosk view and maintain a shallow navigation stack."""
         self.touch()
+        if target_view != "attract":
+            self.cancel_attract_timer()
         if record_history and self.active_view != target_view and self.active_view != "attract":
             self.history.append(self.active_view)
         self.active_view = target_view
