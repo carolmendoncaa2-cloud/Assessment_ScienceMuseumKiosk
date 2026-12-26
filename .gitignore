@@ -1,0 +1,15 @@
+# Python / Virtualenv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local cached third-party thumbnails (reproducible via: python etl.py --fetch-images)
+assets/images/
+
+# Local anonymous kiosk analytics logs
+data/analytics.jsonl
+
+# OS / Editor
+.DS_Store

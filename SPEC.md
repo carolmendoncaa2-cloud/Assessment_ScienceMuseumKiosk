@@ -25,9 +25,9 @@
      * `Y1990.145` (Ferranti Argus 200 Computer — missing licence)
   2. **Sensitive & peripheral off-topic outliers (`curatorial_included = False`, excluded by default):**
      * `2015-255` (*3D Printed Gun* — sensitive exhibit)
-     * Set-top TV receivers/packaging: `2006-3/1`–`2006-3/4` (Sky+ receiver, cables, screws, packaging), `2006-2` (Sky Digibox), `2014-40` (BT Voyager 2000 interactive TV)
-     * Non-computing industrial/drafting outliers: `2015-252` (offshore oil elastopipe fitting), `Y1977.10` (A.G. Thornton Drawing Set)
-     * *(Optional review items such as `2021-559*` Alan Turing £50 banknotes remain configurable in an ETL exclusion/inclusion list.)*
+     * Set-top TV receivers/accessories: `2006-3/1`–`2006-3/4` (Sky+ receiver, cables, remote, packaging), `2006-2` (Sky Digibox), `2014-40` (BT Voyager 2000 interactive TV), `2014-78 Pt1`/`Pt2` (ONdigital set-top box & keyboard), `2014-111` (YouView box), `2014-139` (Nokia Mediamaster), `2013-206` (ON Digital decoder card)
+     * Non-computing industrial/drafting outliers: `2015-252` (offshore oil elastopipe fitting), `Y1977.10` & `Y2005.95.1` (A.G. Thornton Drawing Sets)
+     * **Included by curatorial confirmation:** `2021-559` (*£50 banknote featuring Alan Turing*, with `/1` and `/3` nested underneath) remains included for the 2020s timeline and Manchester/British Computing Heritage trail.
 
 ---
 
@@ -156,8 +156,10 @@ Assessment_ScienceMuseumKiosk/
 ├── data/
 │   └── exhibits.json                            # Generated normalized exhibition dataset
 ├── assets/
-│   └── images/                                  # Locally cached exhibit thumbnails
+│   ├── placeholder.svg                          # Offline SVG fallback image
+│   └── images/                                  # Locally cached exhibit thumbnails (gitignored)
 ├── ui/
+│   ├── __init__.py
 │   ├── attract.py                               # Silent attract-mode loop
 │   ├── wall.py                                  # Visual Curiosity Wall & facet filters
 │   ├── timeline.py                              # 1830–2023 horizontal timeline view
@@ -165,7 +167,8 @@ Assessment_ScienceMuseumKiosk/
 │   ├── detail_modal.py                          # Progressive detail, component drill-down & QR
 │   └── state.py                                 # Inactivity timer, accessibility & analytics
 ├── tests/
-│   └── test_etl.py                              # Invariant tests (counts, tags, exclusions)
+│   ├── test_etl.py                              # ETL invariant tests
+│   └── test_app.py                              # Catalog, state, QR & UI render tests
 ├── README.md
 ├── SPEC.md
 ├── AGENTS.md

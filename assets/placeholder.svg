@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" role="img" aria-label="Exhibit image unavailable">
+  <rect width="640" height="420" fill="#1e293b"/>
+  <rect x="24" y="24" width="592" height="372" rx="16" fill="#0f172a" stroke="#334155" stroke-width="3"/>
+  <g fill="none" stroke="#64748b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="240" y="120" width="160" height="120" rx="10"/>
+    <circle cx="288" cy="162" r="14"/>
+    <path d="M254 224l46-44 34 32 24-22 28 34"/>
+  </g>
+  <text x="320" y="286" text-anchor="middle" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600">
+    Image Cached Offline Unavailable
+  </text>
+  <text x="320" y="318" text-anchor="middle" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="16">
+    Science Museum Group Collection
+  </text>
+</svg>

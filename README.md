@@ -2,6 +2,28 @@
 
 An interactive **100% Python** museum exhibition kiosk project (using **NiceGUI**) built around the Science Museum Group Collection dataset (`Computing and Data Processing Exhibits.csv`), targeting a **16:9 landscape touchscreen** at a dedicated gallery station.
 
+## Quick Start (100% Python / NiceGUI)
+
+```bash
+# 1. Create and activate virtual environment
+python3 -m venv .venv
+source .venv/bin/activate
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Build cleaned dataset & cache verified exhibit thumbnails locally
+python etl.py --fetch-images
+
+# 4. Run automated tests
+python -m pytest -v
+
+# 5. Launch the 16:9 kiosk application (http://127.0.0.1:8080)
+python app.py
+```
+
+---
+
 ## Repository Contents
 
 * [`Computing and Data Processing Exhibits.csv`](./Computing%20and%20Data%20Processing%20Exhibits.csv) — Source dataset containing **1,089** catalogued exhibit records from the Science Museum Group Collection.
