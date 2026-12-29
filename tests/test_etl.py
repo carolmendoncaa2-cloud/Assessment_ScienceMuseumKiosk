@@ -66,6 +66,14 @@ def test_object_name_deduplication_and_overrides(etl_payload: dict) -> None:
     assert by_ident["Y1986.347.2"]["object_types"] == ["calculator"]
     assert by_ident["1997-2104"]["object_types"] == ["personal computer"]
 
+    valid_cats = set(etl.BROAD_CATEGORIES)
+    assert all(e["broad_category"] in valid_cats for e in etl_payload["exhibits"])
+    assert by_ident["Y1986.347.2"]["broad_category"] == "Calculators"
+    assert by_ident["1983-1438"]["broad_category"] == "Computers & Micros"
+    assert by_ident["2021-79/2"]["broad_category"] == "Computers & Micros"
+    assert by_ident["2015-264"]["broad_category"] == "3D Printing & Medical"
+    assert by_ident["2009-138"]["broad_category"] == "Biometrics & Robotics"
+
 
 def test_date_parsing_edge_cases(etl_payload: dict) -> None:
     """Textual decades, ranges, circa prefixes, and empty dates parse safely."""

@@ -60,6 +60,7 @@ Raw CSV rows **must never be modified or hard-deleted**. Running `python etl.py`
   "title": "minicomputer",
   "summary": "48K minicomputer, made by Computer Technology Ltd...",
   "description": "...",
+  "broad_category": "Computers & Micros",
   "object_types": ["minicomputer"],
   "materials": [],
   "date_display": "1972",
@@ -96,8 +97,10 @@ Navigation stays **flat (2–3 taps max)** with a persistent top bar containing 
 * Zero audio output so nearby gallery exhibits remain undisturbed.
 
 ### View 2: Visual Curiosity Wall & Faceted Explorer *(Primary Browse)*
-* Landscape multi-column image card grid (`16:9` optimized, e.g., 4–5 cards across) with a **"Surprise Me"** random spotlight button.
-* Touch-friendly filter bar: **Era / Decade**, **Object Type**, **Maker**, **Material**, and on-screen touch search / quick-tag chips.
+* Landscape multi-column image card grid (`16:9` optimized, e.g., 4 cards across) with a **"Surprise Me"** random spotlight button and zero-typing discovery UX (no free-text search bar or material dropdown).
+* Touch-friendly filter bar:
+  * **One-tap Object Type pills** consolidating `361` raw tags into 8 visitor-friendly categories (`Computers & Micros`, `Calculators`, `Components & Storage`, `Peripherals & Input`, `Software & Documents`, `3D Printing & Medical`, `Biometrics & Robotics`, `Memorabilia & Other`) with live counts.
+  * **Era** selector (`All Eras`, 6 historical eras, `Undated`) and **Maker** selector (canonical makers with `≥3` exhibits and counts).
 * Defaults to top-level curated exhibits (`licence_verified == True`, `curatorial_included == True`, child/batch parts collapsed behind parent cards).
 
 ### View 3: Interactive Computing Timeline (`1830`–`2023`)

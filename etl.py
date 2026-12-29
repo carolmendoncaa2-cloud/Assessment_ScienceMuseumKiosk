@@ -70,21 +70,28 @@ MAKER_CANONICAL_MAP: dict[str, str] = {
     "ferranti computer systems ltd": "Ferranti",
     "ferranti international plc": "Ferranti",
     "ferranti limited": "Ferranti",
+    "ferranti ltd.": "Ferranti",
     "casio computer company limited": "Casio",
     "casio computer company ltd": "Casio",
     "hewlett-packard limited": "Hewlett-Packard",
+    "hewlett-packard company": "Hewlett-Packard",
     "hewlett packard": "Hewlett-Packard",
     "apple inc": "Apple",
     "apple": "Apple",
     "sinclair research limited": "Sinclair",
     "sinclair radionics limited": "Sinclair",
     "acorn computers limited": "Acorn Computers",
+    "acorn computers ltd": "Acorn Computers",
+    "acorn computers": "Acorn Computers",
     "international computers limited": "ICL",
     "international computers & tabulators ltd": "ICT",
     "international computers and tabulators": "ICT",
     "english electric co. ltd": "English Electric",
     "elliott-automation limited": "Elliott-Automation",
     "elliott brothers (london) limited": "Elliott-Automation",
+    "elliott brothers (london) ltd.": "Elliott-Automation",
+    "texas instruments": "Texas Instruments",
+    "texas instruments incorporated": "Texas Instruments",
     "control data corporation": "Control Data Corporation",
     "control data limited": "Control Data Corporation",
     "computer technology ltd": "Computer Technology Ltd",
@@ -164,6 +171,17 @@ STORY_TRAILS: list[dict[str, str]] = [
         "title": "Manchester & British Computing Heritage",
         "subtitle": "Discover Ferranti, Sinclair, Acorn, CTL, Babbage, Alan Turing, DEUCE, LEO, and ERNIE I.",
     },
+]
+
+BROAD_CATEGORIES: list[str] = [
+    "Computers & Micros",
+    "Calculators",
+    "Components & Storage",
+    "Peripherals & Input",
+    "Software & Documents",
+    "3D Printing & Medical",
+    "Biometrics & Robotics",
+    "Memorabilia & Other",
 ]
 
 YEAR_RE = re.compile(r"\b(1[6-9]\d{2}|20[0-2]\d)\b")
@@ -320,6 +338,35 @@ def parse_date_field(raw_date: str) -> dict[str, Any]:
     }
 
 
+def _has_term(text: str, terms: tuple[str, ...]) -> bool:
+    """Return True if any term matches on a word boundary inside text."""
+    pattern = "|".join(re.escape(term) for term in terms)
+    return bool(re.search(rf"\b(?:{pattern})\b", text))
+
+
+def classify_broad_category(title: str, object_types: list[str]) -> str:
+    """Map granular museum object tags into 8 visitor-friendly Curiosity Wall categories."""
+    objs = " ".join(object_types).lower()
+    lower_title = title.lower()
+    combined = f"{objs} {lower_title}"
+
+    if _has_term(objs, ("calculator", "comptometer", "calculating machine", "abacus", "adding machine", "slide rule")):
+        return "Calculators"
+    if any(k in combined for k in ("3d print", "orthotic", "surgical implant", "artificial hand", "bone scaffold", "architectural model", "sculpture", "prosthe")):
+        return "3D Printing & Medical"
+    if _has_term(combined, ("fingerprint", "biometric", "biometrics", "hand geometry", "robotic", "robot")):
+        return "Biometrics & Robotics"
+    if _has_term(objs, ("software", "manual", "book", "books", "magazine", "ephemera", "archive", "documentation", "programme", "document", "cassette", "floppy")):
+        return "Software & Documents"
+    if _has_term(objs, ("keyboard", "printer", "monitor", "terminal", "mouse", "scanner", "plotter", "display", "teleprinter", "console", "cashiers till", "modem", "data recorder", "punch", "tape reader", "card reader")):
+        return "Peripherals & Input"
+    if _has_term(objs, ("circuit board", "microprocessor", "memory", "drum", "delay", "tape", "disk", "disc", "cable", "power supply", "component", "valve", "silicon", "ingot", "chip", "tube", "ram", "connector", "babbage trial piece", "plug board", "card")):
+        return "Components & Storage"
+    if _has_term(combined, ("computer", "microcomputer", "minicomputer", "mainframe", "laptop", "portable computer", "microcontroller", "pda", "word processor", "word processing", "workstation", "emulator", "simulator", "netbook", "asus eee", "difference engine", "analytical engine", "smart speaker", "mobile telephone", "mobile phone", "micro:bit", "raspberry pi")):
+        return "Computers & Micros"
+    return "Memorabilia & Other"
+
+
 def assign_story_trails(record: dict[str, Any]) -> list[str]:
     """Assign curated Story Trail IDs based on identifier and normalized metadata."""
     if not record["licence_verified"] or not record["curatorial_included"]:
@@ -442,6 +489,7 @@ def transform_rows(rows: list[dict[str, str]], cache_dir: Path = IMAGE_CACHE_DIR
             "title": title,
             "summary": make_summary(title, description),
             "description": description,
+            "broad_category": classify_broad_category(title, object_types),
             "object_types": object_types,
             "materials": parse_materials(row.get("material", "")),
             **date_info,
@@ -521,6 +569,7 @@ def transform_rows(rows: list[dict[str, str]], cache_dir: Path = IMAGE_CACHE_DIR
         "parent_families": sum(1 for r in records if r["child_uids"]),
         "child_records": sum(1 for r in records if r["parent_uid"] is not None),
         "batch_groups": batch_group_count,
+        "broad_categories": BROAD_CATEGORIES,
         "eras": ERA_DEFINITIONS,
         "story_trails": STORY_TRAILS,
     }

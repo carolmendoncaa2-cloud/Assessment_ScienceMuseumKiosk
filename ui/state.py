@@ -24,6 +24,7 @@ PLACEHOLDER_IMAGE = "/assets/placeholder.svg"
 INACTIVITY_PROMPT_SECONDS = 60.0
 INACTIVITY_COUNTDOWN_SECONDS = 10
 PAGE_SIZE = 24
+MIN_MAKER_EXHIBITS = 3
 
 
 # ---------------------------------------------------------------------------
@@ -51,18 +52,24 @@ class MuseumCatalog:
         ]
         self.eras: list[dict[str, Any]] = self.metadata.get("eras", [])
         self.story_trails: list[dict[str, str]] = self.metadata.get("story_trails", [])
+        self.broad_categories: list[str] = self.metadata.get("broad_categories", [])
 
-        self.top_object_types = self._top_facets("object_types", limit=24)
-        self.top_makers = self._top_facets("makers_canonical", limit=24)
-        self.top_materials = self._top_facets("materials", limit=18)
+        self.category_counts: dict[str, int] = dict(
+            Counter(item["broad_category"] for item in self.top_level_exhibits)
+        )
+        self.maker_counts: list[tuple[str, int]] = self._maker_facets(min_count=MIN_MAKER_EXHIBITS)
 
-    def _top_facets(self, key: str, limit: int) -> list[str]:
-        """Return most frequent facet values across visible top-level exhibits."""
+    def _maker_facets(self, min_count: int) -> list[tuple[str, int]]:
+        """Return canonical makers appearing at least min_count times, sorted by frequency."""
         counts: Counter[str] = Counter()
         for item in self.top_level_exhibits:
-            for val in item.get(key, []):
+            for val in item.get("makers_canonical", []):
                 counts[val] += 1
-        return [val for val, _ in counts.most_common(limit)]
+        return [
+            (maker, cnt)
+            for maker, cnt in counts.most_common()
+            if cnt >= min_count
+        ]
 
     def get_children(self, exhibit: dict[str, Any]) -> list[dict[str, Any]]:
         """Return verified child or batch sibling items belonging to an exhibit."""
@@ -76,41 +83,23 @@ class MuseumCatalog:
 
     def filter_top_level(
         self,
+        category: str = "all",
         era_id: str = "all",
-        object_type: str = "all",
         maker: str = "all",
-        material: str = "all",
-        query: str = "",
     ) -> list[dict[str, Any]]:
-        """Filter top-level curated exhibits by facet selections and text query."""
-        q = query.strip().lower()
+        """Filter top-level curated exhibits by broad category, era, and maker."""
         results: list[dict[str, Any]] = []
         for item in self.top_level_exhibits:
+            if category != "all" and item.get("broad_category") != category:
+                continue
             if era_id != "all":
                 if era_id == "undated":
                     if item["era_id"] is not None:
                         continue
                 elif item["era_id"] != era_id:
                     continue
-            if object_type != "all" and object_type not in item["object_types"]:
-                continue
             if maker != "all" and maker not in item["makers_canonical"]:
                 continue
-            if material != "all" and material not in item["materials"]:
-                continue
-            if q:
-                haystack = " ".join(
-                    [
-                        item["title"],
-                        item["description"],
-                        item["identifier"],
-                        " ".join(item["object_types"]),
-                        " ".join(item["makers_display"]),
-                        " ".join(item["places"]),
-                    ]
-                ).lower()
-                if q not in haystack:
-                    continue
             results.append(item)
         return results
 
@@ -185,11 +174,9 @@ class KioskState:
     catalog: MuseumCatalog
     active_view: str = "attract"
     history: list[str] = field(default_factory=list)
+    category_filter: str = "all"
     era_filter: str = "all"
-    object_type_filter: str = "all"
     maker_filter: str = "all"
-    material_filter: str = "all"
-    search_query: str = ""
     wall_limit: int = PAGE_SIZE
     selected_era_id: str = "1830-1949"
     selected_trail_id: str = "ctl-minicomputer"
@@ -237,11 +224,9 @@ class KioskState:
         """Clear visitor filters/history and return cleanly to the silent Attract Screen."""
         self.active_view = "attract"
         self.history.clear()
+        self.category_filter = "all"
         self.era_filter = "all"
-        self.object_type_filter = "all"
         self.maker_filter = "all"
-        self.material_filter = "all"
-        self.search_query = ""
         self.wall_limit = PAGE_SIZE
         self.selected_era_id = "1830-1949"
         self.selected_trail_id = "ctl-minicomputer"
@@ -251,13 +236,11 @@ class KioskState:
             self.on_change()
 
     def reset_filters(self) -> None:
-        """Reset all Curiosity Wall search and facet filters."""
+        """Reset all Curiosity Wall category, era, and maker filters."""
         self.touch()
+        self.category_filter = "all"
         self.era_filter = "all"
-        self.object_type_filter = "all"
         self.maker_filter = "all"
-        self.material_filter = "all"
-        self.search_query = ""
         self.wall_limit = PAGE_SIZE
         if self.on_change:
             self.on_change()

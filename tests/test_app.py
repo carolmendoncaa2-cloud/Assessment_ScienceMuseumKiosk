@@ -45,18 +45,15 @@ def test_catalog_loads_and_excludes_unverified_records() -> None:
 
 
 def test_catalog_filters_and_timeline_ordering() -> None:
-    """Facet filtering, search queries, and timeline era sorting behave predictably."""
+    """Broad category, era, maker filters, and timeline era sorting behave predictably."""
     catalog = MuseumCatalog(EXHIBITS_JSON_PATH)
 
-    calcs = catalog.filter_top_level(object_type="calculator")
-    assert len(calcs) > 30
-    assert all("calculator" in c["object_types"] for c in calcs)
+    calcs = catalog.filter_top_level(category="Calculators")
+    assert len(calcs) > 100
+    assert all(c["broad_category"] == "Calculators" for c in calcs)
 
     ferranti = catalog.filter_top_level(maker="Ferranti")
-    assert len(ferranti) > 10
-
-    babbage = catalog.filter_top_level(query="Babbage")
-    assert any("Babbage" in item["title"] or "Babbage" in item["description"] for item in babbage)
+    assert len(ferranti) >= 60
 
     era_1970s = catalog.exhibits_for_era("1970-1979")
     years = [item["year_start"] for item in era_1970s if item["year_start"] is not None]
@@ -108,12 +105,14 @@ def test_kiosk_state_navigation_and_reset() -> None:
     state.go_back()
     assert state.active_view == "wall"
 
+    state.category_filter = "Calculators"
     state.era_filter = "1980-1989"
-    state.search_query = "Sinclair"
+    state.maker_filter = "Casio"
     state.reset_session()
     assert state.active_view == "attract"
+    assert state.category_filter == "all"
     assert state.era_filter == "all"
-    assert state.search_query == ""
+    assert state.maker_filter == "all"
 
 
 def test_build_qr_svg_and_anonymous_analytics(tmp_path: Path) -> None:
@@ -186,6 +185,9 @@ async def test_e2e_kiosk_navigation_with_nicegui_user() -> None:
 
                 user.find("Explore Curiosity Wall").click()
                 await user.should_see("Showing 24 of 868 curated exhibits")
+
+                user.find("Calculators").click()
+                await user.should_see("Showing 24 of 144 curated exhibits")
 
                 user.find("Surprise Me").click()
                 await user.should_see("Send to Your Phone")

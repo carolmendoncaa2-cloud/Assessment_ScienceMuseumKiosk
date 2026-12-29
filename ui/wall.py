@@ -1,4 +1,4 @@
-"""Visual Curiosity Wall & faceted explorer view."""
+"""Visual Curiosity Wall with one-tap broad categories, Era, Maker, and Surprise Me."""
 
 from __future__ import annotations
 
@@ -19,77 +19,56 @@ def render_wall_view(
     state: KioskState,
     on_open_detail: Callable[[dict[str, Any]], None],
 ) -> None:
-    """Render the Visual Curiosity Wall with touch facet filters and Surprise Me."""
+    """Render a zero-typing Curiosity Wall with category pills, Era, Maker, and Surprise Me."""
     era_options = {"all": "All Eras"}
     for era in state.catalog.eras:
         era_options[era["id"]] = era["label"]
     era_options["undated"] = "Undated"
 
-    type_options = {"all": "All Object Types", **{t: t.title() for t in state.catalog.top_object_types}}
-    maker_options = {"all": "All Makers", **{m: m for m in state.catalog.top_makers}}
-    material_options = {"all": "All Materials", **{m: m.title() for m in state.catalog.top_materials}}
+    maker_options = {
+        "all": "All Makers",
+        **{maker: f"{maker} ({count})" for maker, count in state.catalog.maker_counts},
+    }
 
     def surprise_me() -> None:
         state.touch()
         matches = state.catalog.filter_top_level(
+            category=state.category_filter,
             era_id=state.era_filter,
-            object_type=state.object_type_filter,
             maker=state.maker_filter,
-            material=state.material_filter,
-            query=state.search_query,
         )
         pool = matches or state.catalog.top_level_exhibits
         on_open_detail(random.choice(pool))
 
     with ui.column().classes("w-full max-w-[1600px] mx-auto px-6 py-5 gap-4"):
-        # Filter bar
-        with ui.card().classes("w-full p-4 kiosk-subpanel rounded-2xl"):
-            with ui.row().classes("w-full items-center gap-3 flex-wrap"):
-                search_input = (
-                    ui.input(
-                        placeholder="Search exhibits, makers, places...",
-                        value=state.search_query,
-                        on_change=lambda e: _update_filter(state, "search_query", e.value or "", refresh_grid),
-                    )
-                    .props("outlined clearable dense debounce=250")
-                    .classes("min-w-[260px] flex-1")
-                )
-                search_input.on("focus", state.touch)
+        with ui.card().classes("w-full p-4 kiosk-subpanel rounded-2xl gap-3"):
+            # Row 1: One-tap Object Type category pills
+            category_pills_row = ui.row().classes("w-full items-center gap-2 flex-wrap")
 
-                ui.select(
-                    options=era_options,
-                    value=state.era_filter,
-                    label="Era",
-                    on_change=lambda e: _update_filter(state, "era_filter", e.value, refresh_grid),
-                ).props("outlined dense").classes("min-w-[155px]")
+            # Row 2: Era, Maker, Surprise Me, and Clear
+            with ui.row().classes("w-full items-center justify-between gap-3 flex-wrap"):
+                with ui.row().classes("items-center gap-3 flex-wrap"):
+                    ui.select(
+                        options=era_options,
+                        value=state.era_filter,
+                        label="Era",
+                        on_change=lambda e: _update_filter(state, "era_filter", e.value, redraw),
+                    ).props("outlined dense").classes("min-w-[190px]")
 
-                ui.select(
-                    options=type_options,
-                    value=state.object_type_filter,
-                    label="Object Type",
-                    on_change=lambda e: _update_filter(state, "object_type_filter", e.value, refresh_grid),
-                ).props("outlined dense").classes("min-w-[180px]")
+                    ui.select(
+                        options=maker_options,
+                        value=state.maker_filter,
+                        label="Maker",
+                        on_change=lambda e: _update_filter(state, "maker_filter", e.value, redraw),
+                    ).props("outlined dense").classes("min-w-[240px]")
 
-                ui.select(
-                    options=maker_options,
-                    value=state.maker_filter,
-                    label="Maker",
-                    on_change=lambda e: _update_filter(state, "maker_filter", e.value, refresh_grid),
-                ).props("outlined dense").classes("min-w-[180px]")
-
-                ui.select(
-                    options=material_options,
-                    value=state.material_filter,
-                    label="Material",
-                    on_change=lambda e: _update_filter(state, "material_filter", e.value, refresh_grid),
-                ).props("outlined dense").classes("min-w-[160px]")
-
-                ui.button("Surprise Me", icon="casino", on_click=surprise_me).props(
-                    "color=secondary"
-                ).classes("kiosk-btn-touch")
-                ui.button("Clear", icon="restart_alt", on_click=state.reset_filters).props(
-                    "outline"
-                ).classes("kiosk-btn-touch")
+                with ui.row().classes("items-center gap-2"):
+                    ui.button("Surprise Me", icon="casino", on_click=surprise_me).props(
+                        "color=secondary"
+                    ).classes("kiosk-btn-touch px-5")
+                    ui.button("Clear", icon="restart_alt", on_click=state.reset_filters).props(
+                        "outline"
+                    ).classes("kiosk-btn-touch")
 
         results_header = ui.row().classes("w-full items-center justify-between")
         grid_container = ui.element("div").classes(
@@ -97,13 +76,32 @@ def render_wall_view(
         )
         load_more_row = ui.row().classes("w-full justify-center py-3")
 
-        def refresh_grid() -> None:
+        def select_category(category_key: str) -> None:
+            _update_filter(state, "category_filter", category_key, redraw)
+
+        def redraw() -> None:
+            category_pills_row.clear()
+            with category_pills_row:
+                all_active = state.category_filter == "all"
+                ui.button(
+                    f"All ({len(state.catalog.top_level_exhibits)})",
+                    on_click=lambda: select_category("all"),
+                ).props("color=primary" if all_active else "outline").classes("kiosk-btn-touch px-4")
+
+                for cat in state.catalog.broad_categories:
+                    count = state.catalog.category_counts.get(cat, 0)
+                    if count == 0:
+                        continue
+                    is_active = state.category_filter == cat
+                    ui.button(
+                        f"{cat} ({count})",
+                        on_click=lambda _, c=cat: select_category(c),
+                    ).props("color=primary" if is_active else "outline").classes("kiosk-btn-touch px-4")
+
             matches = state.catalog.filter_top_level(
+                category=state.category_filter,
                 era_id=state.era_filter,
-                object_type=state.object_type_filter,
                 maker=state.maker_filter,
-                material=state.material_filter,
-                query=state.search_query,
             )
             visible = matches[: state.wall_limit]
 
@@ -120,7 +118,7 @@ def render_wall_view(
             with grid_container:
                 if not visible:
                     with ui.card().classes("col-span-full p-8 text-center kiosk-subpanel"):
-                        ui.label("No exhibits matched those filters.").classes("text-lg font-bold")
+                        ui.label("No exhibits matched that combination.").classes("text-lg font-bold")
                         ui.button("Reset Filters", on_click=state.reset_filters).props("color=primary").classes(
                             "kiosk-btn-touch mt-3"
                         )
@@ -136,14 +134,14 @@ def render_wall_view(
                     ui.button(
                         f"Load {step} More Exhibits ({remaining} remaining)",
                         icon="expand_more",
-                        on_click=lambda: _load_more(state, refresh_grid),
+                        on_click=lambda: _load_more(state, redraw),
                     ).props("outline size=lg").classes("kiosk-btn-touch px-6")
 
-        refresh_grid()
+        redraw()
 
 
 def _update_filter(state: KioskState, attr: str, value: Any, refresh_cb: Callable[[], None]) -> None:
-    """Update one filter field, reset pagination, and redraw the grid."""
+    """Update one filter field, reset pagination, and redraw pills and cards."""
     state.touch()
     setattr(state, attr, value)
     state.wall_limit = PAGE_SIZE
