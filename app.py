@@ -6,11 +6,13 @@ import argparse
 import os
 import time
 from pathlib import Path
+from typing import Awaitable, Callable
 
+from fastapi import Request, Response
 from nicegui import app, ui
 
 from ui.attract import render_attract_view
-from ui.detail_modal import ExhibitDetailModal
+from ui.detail_modal import ExhibitDetailModal, attach_activity_listeners
 from ui.state import (
     ASSETS_DIR,
     INACTIVITY_COUNTDOWN_SECONDS,
@@ -39,6 +41,18 @@ KIOSK_CSS = """
   --kiosk-accent: #38bdf8;
   --kiosk-accent-bg: rgba(56, 189, 248, 0.16);
 }
+html.high-contrast {
+  --kiosk-bg: #000000;
+  --kiosk-surface: #0a0a0a;
+  --kiosk-surface-alt: #141414;
+  --kiosk-border: #ffffff;
+  --kiosk-text: #ffffff;
+  --kiosk-accent: #fde047;
+  --kiosk-accent-bg: rgba(253, 224, 71, 0.22);
+}
+html.large-text {
+  font-size: 118.75%;
+}
 body {
   background: var(--kiosk-bg);
   color: var(--kiosk-text);
@@ -49,24 +63,6 @@ body {
   min-height: 100vh;
   background: var(--kiosk-bg);
   color: var(--kiosk-text);
-}
-.kiosk-root.high-contrast {
-  --kiosk-bg: #000000;
-  --kiosk-surface: #0a0a0a;
-  --kiosk-surface-alt: #141414;
-  --kiosk-border: #ffffff;
-  --kiosk-text: #ffffff;
-  --kiosk-accent: #fde047;
-  --kiosk-accent-bg: rgba(253, 224, 71, 0.22);
-}
-.kiosk-root.large-text {
-  font-size: 1.18rem;
-}
-.kiosk-root.large-text .text-xs {
-  font-size: 0.9rem !important;
-}
-.kiosk-root.large-text .text-sm {
-  font-size: 1.05rem !important;
 }
 .kiosk-attract-bg {
   background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.18), transparent 45%), var(--kiosk-bg);
@@ -83,6 +79,13 @@ body {
 .kiosk-card:hover {
   border-color: var(--kiosk-accent);
   transform: translateY(-2px);
+}
+.kiosk-card:focus-visible,
+.kiosk-subpanel:focus-visible,
+.kiosk-trail-active:focus-visible,
+.kiosk-btn-touch:focus-visible {
+  outline: 3px solid var(--kiosk-accent) !important;
+  outline-offset: 2px;
 }
 .kiosk-subpanel, .kiosk-modal {
   background: var(--kiosk-surface-alt) !important;
@@ -131,13 +134,22 @@ body {
 .kiosk-pulse {
   animation: kioskPulse 2.4s infinite;
 }
+@media (prefers-reduced-motion: reduce) {
+  .kiosk-pulse {
+    animation: none;
+  }
+  .kiosk-card:hover {
+    transform: none;
+  }
+}
 """
 
 CATALOG = MuseumCatalog()
+_SECURITY_HEADERS_CONFIGURED = False
 
 
 # ---------------------------------------------------------------------------
-# Page Setup & UI Helpers
+# Page Setup & Security Middleware
 # ---------------------------------------------------------------------------
 
 
@@ -145,6 +157,26 @@ def configure_static_assets(assets_dir: Path = ASSETS_DIR) -> None:
     """Mount local /assets directory so cached thumbnails and SVG fallback serve offline."""
     assets_dir.mkdir(parents=True, exist_ok=True)
     app.add_static_files("/assets", str(assets_dir))
+
+
+def configure_security_headers() -> None:
+    """Attach baseline HTTP security headers once for browser kiosk serving."""
+    global _SECURITY_HEADERS_CONFIGURED
+    if _SECURITY_HEADERS_CONFIGURED:
+        return
+
+    @app.middleware("http")
+    async def _add_security_headers(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+
+    _SECURITY_HEADERS_CONFIGURED = True
 
 
 @ui.page("/", title=APP_TITLE)
@@ -157,19 +189,24 @@ def kiosk_page() -> None:
     state.on_open_detail = detail_modal.open
 
     root = ui.element("div").classes("kiosk-root w-full")
-    root.on("pointerdown", state.touch, throttle=1.0)
-    root.on("wheel", state.touch, throttle=1.0)
-    root.on("keydown", state.touch, throttle=1.0)
+    attach_activity_listeners(root, state)
+
     idle_dialog = ui.dialog()
     idle_state = {"prompt_open": False, "countdown": INACTIVITY_COUNTDOWN_SECONDS}
     idle_countdown_label: ui.label | None = None
 
     with idle_dialog:
-        with ui.card().classes("kiosk-modal p-6 max-w-md text-center gap-4"):
+        idle_card = ui.card().props('role="alertdialog" aria-modal="true"').classes(
+            "kiosk-modal p-6 max-w-md text-center gap-4"
+        )
+        attach_activity_listeners(idle_card, state)
+        with idle_card:
             ui.label("Still exploring?").classes("text-2xl font-extrabold")
-            idle_countdown_label = ui.label(
-                f"Returning to the start screen in {INACTIVITY_COUNTDOWN_SECONDS}s..."
-            ).classes("text-base opacity-85")
+            idle_countdown_label = (
+                ui.label(f"Returning to the start screen in {INACTIVITY_COUNTDOWN_SECONDS}s...")
+                .props('aria-live="polite"')
+                .classes("text-base opacity-85")
+            )
             with ui.row().classes("w-full justify-center gap-3"):
                 ui.button(
                     "Yes, Keep Exploring",
@@ -195,8 +232,12 @@ def kiosk_page() -> None:
         detail_modal.dialog.close()
         state.reset_session()
 
+    text_toggle_btn: ui.button | None = None
+    contrast_toggle_btn: ui.button | None = None
+
     def apply_accessibility_classes() -> None:
-        root.classes(
+        # Apply on <html> so both root content and Quasar .q-dialog portals inherit themes & rem scaling.
+        ui.query("html").classes(
             add=" ".join(
                 cls
                 for cls, enabled in (
@@ -214,6 +255,18 @@ def kiosk_page() -> None:
                 if enabled
             ),
         )
+        if text_toggle_btn is not None:
+            text_toggle_btn.props(
+                add="color=primary" if state.large_text else "outline",
+                remove="outline" if state.large_text else "color=primary",
+            )
+            text_toggle_btn.props(f'aria-pressed="{str(state.large_text).lower()}"')
+        if contrast_toggle_btn is not None:
+            contrast_toggle_btn.props(
+                add="color=primary" if state.high_contrast else "outline",
+                remove="outline" if state.high_contrast else "color=primary",
+            )
+            contrast_toggle_btn.props(f'aria-pressed="{str(state.high_contrast).lower()}"')
 
     def toggle_contrast() -> None:
         state.touch()
@@ -226,10 +279,13 @@ def kiosk_page() -> None:
         apply_accessibility_classes()
 
     def render_shell() -> None:
-        apply_accessibility_classes()
+        nonlocal text_toggle_btn, contrast_toggle_btn
+        text_toggle_btn = None
+        contrast_toggle_btn = None
         root.clear()
         with root:
             if state.active_view == "attract":
+                apply_accessibility_classes()
                 render_attract_view(state, detail_modal.open)
                 return
 
@@ -250,7 +306,8 @@ def kiosk_page() -> None:
                         ("timeline", "Timeline", "timeline"),
                         ("trails", "Story Trails", "auto_stories"),
                     ):
-                        props = "color=primary" if state.active_view == view_id else "outline"
+                        is_current = state.active_view == view_id
+                        props = f'{"color=primary" if is_current else "outline"} aria-current="{"page" if is_current else "false"}"'
                         ui.button(
                             label,
                             icon=icon,
@@ -258,10 +315,18 @@ def kiosk_page() -> None:
                         ).props(props).classes("kiosk-btn-touch")
 
                 with ui.row().classes("items-center gap-2"):
-                    ui.button("Aa Text", on_click=toggle_large_text).props("outline").classes("kiosk-btn-touch")
-                    ui.button("Contrast", icon="contrast", on_click=toggle_contrast).props("outline").classes(
-                        "kiosk-btn-touch"
+                    text_toggle_btn = (
+                        ui.button("Aa Text", on_click=toggle_large_text)
+                        .props('aria-label="Toggle large text size"')
+                        .classes("kiosk-btn-touch")
                     )
+                    contrast_toggle_btn = (
+                        ui.button("Contrast", icon="contrast", on_click=toggle_contrast)
+                        .props('aria-label="Toggle high contrast mode"')
+                        .classes("kiosk-btn-touch")
+                    )
+
+            apply_accessibility_classes()
 
             # Active Page Content
             if state.active_view == "wall":
@@ -275,7 +340,8 @@ def kiosk_page() -> None:
     render_shell()
 
     def check_inactivity() -> None:
-        if state.active_view == "attract":
+        # Keep resetting idle modals opened directly from the Attract Screen too.
+        if state.active_view == "attract" and not detail_modal.dialog.value:
             return
         elapsed = time.monotonic() - state.last_activity
         if not idle_state["prompt_open"] and elapsed >= INACTIVITY_PROMPT_SECONDS:
@@ -307,6 +373,7 @@ def main() -> None:
     args = parser.parse_args()
 
     configure_static_assets()
+    configure_security_headers()
     ui.run(
         title=APP_TITLE,
         host=args.host,

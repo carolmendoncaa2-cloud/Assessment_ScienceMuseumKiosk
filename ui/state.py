@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -20,6 +21,7 @@ ASSETS_DIR = BASE_DIR / "assets"
 ANALYTICS_LOG_PATH = BASE_DIR / "data" / "analytics.jsonl"
 ANALYTICS_MAX_BYTES = 1_048_576  # 1 MiB local rotation cap
 PLACEHOLDER_IMAGE = "/assets/placeholder.svg"
+SAFE_UID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 INACTIVITY_PROMPT_SECONDS = 60.0
 INACTIVITY_COUNTDOWN_SECONDS = 10
@@ -32,15 +34,44 @@ MIN_MAKER_EXHIBITS = 3
 # ---------------------------------------------------------------------------
 
 
+def is_safe_uid(uid: str) -> bool:
+    """Return True if uid matches safe alphanumeric/dash/underscore characters."""
+    return bool(uid and SAFE_UID_RE.match(uid))
+
+
+def resolve_image_src(exhibit: dict[str, Any], assets_dir: Path = ASSETS_DIR) -> str:
+    """Resolve local cached thumbnail if present on disk, else fallback to remote URL or SVG."""
+    if assets_dir == ASSETS_DIR and exhibit.get("resolved_image"):
+        return exhibit["resolved_image"]
+
+    uid = exhibit.get("uid", "")
+    local_rel = exhibit.get("local_image")
+    if local_rel and is_safe_uid(uid):
+        candidate = assets_dir.parent / local_rel.lstrip("/")
+        if candidate.exists() and candidate.stat().st_size > 0:
+            return local_rel
+    if is_safe_uid(uid):
+        direct_cache = assets_dir / "images" / f"{uid}.jpg"
+        if direct_cache.exists() and direct_cache.stat().st_size > 0:
+            return f"/assets/images/{uid}.jpg"
+    if exhibit.get("licence_verified") and exhibit.get("image_url"):
+        return exhibit["image_url"]
+    return PLACEHOLDER_IMAGE
+
+
 class MuseumCatalog:
     """In-memory read-only catalog loaded from data/exhibits.json."""
 
-    def __init__(self, json_path: Path = EXHIBITS_JSON_PATH) -> None:
-        """Load normalized exhibit records and build lookup indices."""
+    def __init__(self, json_path: Path = EXHIBITS_JSON_PATH, assets_dir: Path = ASSETS_DIR) -> None:
+        """Load normalized exhibit records and precompute lookup and count indices."""
         payload = json.loads(json_path.read_text(encoding="utf-8"))
         self.metadata: dict[str, Any] = payload["metadata"]
         self.all_exhibits: list[dict[str, Any]] = payload["exhibits"]
         self.by_uid: dict[str, dict[str, Any]] = {e["uid"]: e for e in self.all_exhibits}
+
+        # Precompute resolved image sources once at startup to avoid per-render stat() syscalls.
+        for item in self.all_exhibits:
+            item["resolved_image"] = self._compute_image_src(item, assets_dir)
 
         self.verified_exhibits: list[dict[str, Any]] = [
             e for e in self.all_exhibits if e["licence_verified"] and e["curatorial_included"]
@@ -58,6 +89,27 @@ class MuseumCatalog:
             Counter(item["broad_category"] for item in self.top_level_exhibits)
         )
         self.maker_counts: list[tuple[str, int]] = self._maker_facets(min_count=MIN_MAKER_EXHIBITS)
+        self.era_items: dict[str, list[dict[str, Any]]] = self._build_era_index()
+        self.era_counts: dict[str, int] = {eid: len(items) for eid, items in self.era_items.items()}
+        self.trail_items: dict[str, list[dict[str, Any]]] = self._build_trail_index()
+        self.trail_counts: dict[str, int] = {tid: len(items) for tid, items in self.trail_items.items()}
+
+    @staticmethod
+    def _compute_image_src(exhibit: dict[str, Any], assets_dir: Path) -> str:
+        """Compute cached thumbnail path once at catalog load time."""
+        uid = exhibit.get("uid", "")
+        if is_safe_uid(uid):
+            local_rel = exhibit.get("local_image")
+            if local_rel:
+                candidate = assets_dir.parent / local_rel.lstrip("/")
+                if candidate.exists() and candidate.stat().st_size > 0:
+                    return local_rel
+            direct_cache = assets_dir / "images" / f"{uid}.jpg"
+            if direct_cache.exists() and direct_cache.stat().st_size > 0:
+                return f"/assets/images/{uid}.jpg"
+        if exhibit.get("licence_verified") and exhibit.get("image_url"):
+            return exhibit["image_url"]
+        return PLACEHOLDER_IMAGE
 
     def _maker_facets(self, min_count: int) -> list[tuple[str, int]]:
         """Return canonical makers appearing at least min_count times, sorted by frequency."""
@@ -70,6 +122,35 @@ class MuseumCatalog:
             for maker, cnt in counts.most_common()
             if cnt >= min_count
         ]
+
+    def _build_era_index(self) -> dict[str, list[dict[str, Any]]]:
+        """Precompute chronologically sorted exhibits per era and 'undated'."""
+        buckets: dict[str, list[dict[str, Any]]] = {era["id"]: [] for era in self.eras}
+        buckets["undated"] = []
+        for item in self.top_level_exhibits:
+            key = item["era_id"] if item["era_id"] is not None else "undated"
+            if key in buckets:
+                buckets[key].append(item)
+        for key in buckets:
+            buckets[key].sort(key=lambda x: (x["year_start"] or 9999, x["title"].lower()))
+        return buckets
+
+    def _build_trail_index(self) -> dict[str, list[dict[str, Any]]]:
+        """Precompute ordered exhibit lists for all Story Trails."""
+        trails_map: dict[str, list[dict[str, Any]]] = {}
+        for trail in self.story_trails:
+            tid = trail["id"]
+            items = [e for e in self.verified_exhibits if tid in e["story_trails"]]
+            if tid == "ctl-minicomputer":
+                trails_map[tid] = sorted(items, key=lambda x: (x["parent_uid"] is not None, x["identifier"]))
+            elif tid == "bbc-microbit":
+                trails_map[tid] = sorted(items, key=lambda x: x["identifier"])
+            else:
+                trails_map[tid] = sorted(
+                    [e for e in items if e["parent_uid"] is None and e["batch_representative_uid"] is None],
+                    key=lambda x: (x["year_start"] or 9999, x["title"].lower()),
+                )
+        return trails_map
 
     def get_children(self, exhibit: dict[str, Any]) -> list[dict[str, Any]]:
         """Return verified child or batch sibling items belonging to an exhibit."""
@@ -104,36 +185,12 @@ class MuseumCatalog:
         return results
 
     def exhibits_for_era(self, era_id: str) -> list[dict[str, Any]]:
-        """Return top-level exhibits matching a timeline era (or 'undated') sorted by year."""
-        items = self.filter_top_level(era_id=era_id)
-        return sorted(items, key=lambda x: (x["year_start"] or 9999, x["title"].lower()))
+        """Return precomputed chronologically sorted exhibits for a timeline era."""
+        return self.era_items.get(era_id, [])
 
     def exhibits_for_trail(self, trail_id: str) -> list[dict[str, Any]]:
-        """Return curated exhibits in a Story Trail, preserving logical order."""
-        items = [e for e in self.verified_exhibits if trail_id in e["story_trails"]]
-        if trail_id == "ctl-minicomputer":
-            return sorted(items, key=lambda x: (x["parent_uid"] is not None, x["identifier"]))
-        if trail_id == "bbc-microbit":
-            return sorted(items, key=lambda x: x["identifier"])
-        return sorted(
-            [e for e in items if e["parent_uid"] is None and e["batch_representative_uid"] is None],
-            key=lambda x: (x["year_start"] or 9999, x["title"].lower()),
-        )
-
-
-def resolve_image_src(exhibit: dict[str, Any], assets_dir: Path = ASSETS_DIR) -> str:
-    """Resolve local cached thumbnail if present on disk, else fallback to remote URL or SVG."""
-    local_rel = exhibit.get("local_image")
-    if local_rel:
-        candidate = assets_dir.parent / local_rel.lstrip("/")
-        if candidate.exists() and candidate.stat().st_size > 0:
-            return local_rel
-    direct_cache = assets_dir / "images" / f"{exhibit['uid']}.jpg"
-    if direct_cache.exists() and direct_cache.stat().st_size > 0:
-        return f"/assets/images/{exhibit['uid']}.jpg"
-    if exhibit.get("licence_verified") and exhibit.get("image_url"):
-        return exhibit["image_url"]
-    return PLACEHOLDER_IMAGE
+        """Return precomputed curated exhibits for a Story Trail."""
+        return self.trail_items.get(trail_id, [])
 
 
 def log_kiosk_event(

@@ -144,3 +144,18 @@ def test_etl_writes_valid_json_file(tmp_path: Path) -> None:
     etl.run_etl(output_path=out_file, cache_dir=tmp_path / "imgs", fetch_images=False)
     loaded = json.loads(out_file.read_text(encoding="utf-8"))
     assert set(loaded.keys()) == {"metadata", "exhibits"}
+
+
+def test_uid_and_image_url_validation() -> None:
+    """Unsafe UIDs and non-HTTPS or off-domain image URLs are rejected."""
+    assert etl.validate_uid("co8415027") == "co8415027"
+    with pytest.raises(ValueError):
+        etl.validate_uid("../evil")
+    with pytest.raises(ValueError):
+        etl.validate_uid("co123/4")
+
+    assert etl.is_allowed_image_url(
+        "https://coimages.sciencemuseumgroup.org.uk/128/792/test.jpg"
+    )
+    assert not etl.is_allowed_image_url("http://coimages.sciencemuseumgroup.org.uk/test.jpg")
+    assert not etl.is_allowed_image_url("https://example.com/test.jpg")

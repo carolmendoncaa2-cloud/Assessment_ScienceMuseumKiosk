@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from nicegui import ui
 
+from ui.detail_modal import attach_image_fallback, make_keyboard_accessible
 from ui.state import KioskState, resolve_image_src
 
 # ---------------------------------------------------------------------------
@@ -47,9 +48,15 @@ def render_attract_view(
     random.Random(42).shuffle(mosaic_items)
     idx_holder = {"index": 0}
 
-    with ui.element("div").classes(
+    wrapper = ui.element("div").classes(
         "w-full min-h-screen flex flex-col justify-between p-8 md:p-12 cursor-pointer kiosk-attract-bg"
-    ).on("click", lambda: state.navigate("wall", record_history=False)):
+    )
+    make_keyboard_accessible(
+        wrapper,
+        "Computing and Data Processing exhibition. Touch or press Enter to begin exploring.",
+        lambda: state.navigate("wall", record_history=False),
+    )
+    with wrapper:
         # Top header
         with ui.row().classes("w-full items-center justify-between"):
             with ui.column().classes("gap-1"):
@@ -63,23 +70,32 @@ def render_attract_view(
 
         # Center 16:9 split: rotating spotlight + thumbnail collage
         with ui.element("div").classes("w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-6"):
-            spotlight_box = ui.card().classes("lg:col-span-6 p-6 kiosk-card rounded-2xl").on(
-                "click.stop",
+            spotlight_box = ui.card().classes("lg:col-span-6 p-6 kiosk-card rounded-2xl")
+            make_keyboard_accessible(
+                spotlight_box,
+                "Featured exhibit spotlight. Open details.",
                 lambda: on_open_detail(highlights[idx_holder["index"] % len(highlights)]),
+                stop_propagation=True,
             )
 
             with ui.element("div").classes("lg:col-span-6 grid grid-cols-4 gap-3"):
                 for item in mosaic_items:
                     with ui.card().classes("p-0 overflow-hidden rounded-xl kiosk-card h-36"):
-                        ui.image(resolve_image_src(item)).classes("w-full h-full object-cover")
+                        attach_image_fallback(
+                            ui.image(resolve_image_src(item)).classes("w-full h-full object-cover"),
+                            alt_text=item["title"],
+                        )
 
         def draw_spotlight() -> None:
             item = highlights[idx_holder["index"] % len(highlights)]
             spotlight_box.clear()
             with spotlight_box:
                 with ui.row().classes("gap-5 items-center no-wrap"):
-                    ui.image(resolve_image_src(item)).classes(
-                        "w-48 h-48 object-cover rounded-xl shrink-0 bg-slate-950/60"
+                    attach_image_fallback(
+                        ui.image(resolve_image_src(item)).classes(
+                            "w-48 h-48 object-cover rounded-xl shrink-0 bg-slate-950/60"
+                        ),
+                        alt_text=item["title"],
                     )
                     with ui.column().classes("gap-2"):
                         ui.label(f"Spotlight • {item['date_display']}").classes(

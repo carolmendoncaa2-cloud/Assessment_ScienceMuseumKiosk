@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,8 @@ RAW_CSV_PATH = BASE_DIR / "Computing and Data Processing Exhibits.csv"
 OUTPUT_JSON_PATH = BASE_DIR / "data" / "exhibits.json"
 IMAGE_CACHE_DIR = BASE_DIR / "assets" / "images"
 PLACEHOLDER_IMAGE_WEB_PATH = "/assets/placeholder.svg"
+ALLOWED_IMAGE_HOST = "coimages.sciencemuseumgroup.org.uk"
+SAFE_UID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 OBJECT_NAME_SINGULAR_MAP: dict[str, str] = {
     "personal computers": "personal computer",
@@ -193,6 +196,19 @@ MATERIAL_MODIFIER_RE = re.compile(r"\s*\((?:unidentified|unknown)\)\s*", re.IGNO
 # ---------------------------------------------------------------------------
 # Cleaning & Normalization Helpers
 # ---------------------------------------------------------------------------
+
+
+def validate_uid(uid: str) -> str:
+    """Validate that a catalog UID is safe for filenames, URLs, and HTML attributes."""
+    if not SAFE_UID_RE.match(uid):
+        raise ValueError(f"Unsafe or invalid exhibit uid: {uid!r}")
+    return uid
+
+
+def is_allowed_image_url(url: str) -> bool:
+    """Verify image URL uses HTTPS and points to the Science Museum image host."""
+    parsed = urllib.parse.urlparse(url)
+    return parsed.scheme == "https" and parsed.netloc.lower() == ALLOWED_IMAGE_HOST
 
 
 def clean_text(value: str) -> str:
@@ -465,7 +481,7 @@ def transform_rows(rows: list[dict[str, str]], cache_dir: Path = IMAGE_CACHE_DIR
     by_identifier: dict[str, dict[str, Any]] = {}
 
     for row in rows:
-        uid = clean_text(row["uid"])
+        uid = validate_uid(clean_text(row["uid"]))
         identifier = clean_text(row["identifier"])
         title = clean_text(row["title"])
         description = clean_text(row["description"])
@@ -577,14 +593,16 @@ def transform_rows(rows: list[dict[str, str]], cache_dir: Path = IMAGE_CACHE_DIR
 
 
 def _download_single_image(record: dict[str, Any], cache_dir: Path, timeout: float = 12.0) -> tuple[str, bool, str]:
-    """Download one exhibit thumbnail if verified and not already cached."""
-    uid = record["uid"]
+    """Download one exhibit thumbnail if verified, URL-safe, and not already cached."""
+    uid = validate_uid(record["uid"])
     target = cache_dir / f"{uid}.jpg"
     if target.exists() and target.stat().st_size > 0:
         return uid, True, "cached"
     url = record["image_url"]
     if not url:
         return uid, False, "empty_url"
+    if not is_allowed_image_url(url):
+        return uid, False, "disallowed_image_url"
     req = urllib.request.Request(url, headers={"User-Agent": "ScienceMuseumKioskETL/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:

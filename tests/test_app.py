@@ -9,12 +9,12 @@ from pathlib import Path
 import httpx
 import nicegui.storage
 import pytest
-from nicegui import Client, core
+from nicegui import Client, core, ui
 from nicegui.testing import User
 
 import app as kiosk_app
 from ui.attract import render_attract_view
-from ui.detail_modal import ExhibitDetailModal, build_qr_svg
+from ui.detail_modal import ExhibitDetailModal, build_qr_svg, render_exhibit_card
 from ui.state import (
     EXHIBITS_JSON_PATH,
     PLACEHOLDER_IMAGE,
@@ -121,6 +121,8 @@ def test_build_qr_svg_and_anonymous_analytics(tmp_path: Path) -> None:
     assert "<svg" in svg
     assert "kiosk-qr-svg" in svg
     assert "<path" in svg
+    with pytest.raises(ValueError):
+        build_qr_svg("../bad_uid")
 
     log_file = tmp_path / "analytics.jsonl"
     log_kiosk_event("open_exhibit", {"uid": "co8415027"}, log_path=log_file)
@@ -186,8 +188,14 @@ async def test_e2e_kiosk_navigation_with_nicegui_user() -> None:
                 user.find("Explore Curiosity Wall").click()
                 await user.should_see("Showing 24 of 868 curated exhibits")
 
+                user.find("Load 24 More Exhibits").click()
+                await user.should_see("Showing 48 of 868 curated exhibits")
+
                 user.find("Calculators").click()
                 await user.should_see("Showing 24 of 144 curated exhibits")
+
+                user.find("Aa Text").click()
+                user.find("Contrast").click()
 
                 user.find("Surprise Me").click()
                 await user.should_see("Send to Your Phone")
@@ -222,3 +230,19 @@ def test_all_views_and_detail_modal_render_without_error() -> None:
         ctl = next(e for e in catalog.top_level_exhibits if e["identifier"] == "Y1984.170")
         modal.open(ctl)
         assert modal.dialog.value is True
+
+
+def test_exhibit_card_accessibility_attributes() -> None:
+    """render_exhibit_card adds keyboard focus, button role, aria-label, and image alt."""
+    catalog = MuseumCatalog(EXHIBITS_JSON_PATH)
+    state = KioskState(catalog=catalog)
+    sample = catalog.top_level_exhibits[0]
+    with Client.auto_index_client as client:
+        render_exhibit_card(sample, state, lambda _: None)
+        cards = [el for el in client.elements.values() if el.tag == "q-card"]
+        images = [el for el in client.elements.values() if isinstance(el, ui.image)]
+        assert cards, "Expected rendered q-card"
+        assert cards[-1]._props.get("tabindex") == "0"
+        assert cards[-1]._props.get("role") == "button"
+        assert "aria-label" in cards[-1]._props
+        assert images and images[-1]._props.get("alt") == sample["title"]

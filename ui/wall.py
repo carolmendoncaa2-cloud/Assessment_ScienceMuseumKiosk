@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from nicegui import ui
 
-from ui.detail_modal import render_exhibit_card
+from ui.detail_modal import render_exhibit_card, render_load_more_control
 from ui.state import KioskState, PAGE_SIZE
 
 # ---------------------------------------------------------------------------
@@ -30,14 +30,11 @@ def render_wall_view(
         **{maker: f"{maker} ({count})" for maker, count in state.catalog.maker_counts},
     }
 
+    current_matches: dict[str, list[dict[str, Any]]] = {"items": []}
+
     def surprise_me() -> None:
         state.touch()
-        matches = state.catalog.filter_top_level(
-            category=state.category_filter,
-            era_id=state.era_filter,
-            maker=state.maker_filter,
-        )
-        pool = matches or state.catalog.top_level_exhibits
+        pool = current_matches["items"] or state.catalog.top_level_exhibits
         on_open_detail(random.choice(pool))
 
     with ui.column().classes("w-full max-w-[1600px] mx-auto px-6 py-5 gap-4"):
@@ -52,14 +49,14 @@ def render_wall_view(
                         options=era_options,
                         value=state.era_filter,
                         label="Era",
-                        on_change=lambda e: _update_filter(state, "era_filter", e.value, redraw),
+                        on_change=lambda e: _update_filter("era_filter", e.value),
                     ).props("outlined dense").classes("min-w-[190px]")
 
                     ui.select(
                         options=maker_options,
                         value=state.maker_filter,
                         label="Maker",
-                        on_change=lambda e: _update_filter(state, "maker_filter", e.value, redraw),
+                        on_change=lambda e: _update_filter("maker_filter", e.value),
                     ).props("outlined dense").classes("min-w-[240px]")
 
                 with ui.row().classes("items-center gap-2"):
@@ -71,22 +68,28 @@ def render_wall_view(
                     ).classes("kiosk-btn-touch")
 
         results_header = ui.row().classes("w-full items-center justify-between")
+        count_label: ui.label | None = None
+        with results_header:
+            count_label = ui.label("").classes("text-sm font-semibold opacity-80")
+            ui.label("Tap any card to inspect details, parts, and QR link").classes(
+                "text-xs opacity-65"
+            )
+
         grid_container = ui.element("div").classes(
             "w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
         )
         load_more_row = ui.row().classes("w-full justify-center py-3")
 
-        def select_category(category_key: str) -> None:
-            _update_filter(state, "category_filter", category_key, redraw)
-
-        def redraw() -> None:
+        def draw_pills() -> None:
             category_pills_row.clear()
             with category_pills_row:
                 all_active = state.category_filter == "all"
                 ui.button(
                     f"All ({len(state.catalog.top_level_exhibits)})",
-                    on_click=lambda: select_category("all"),
-                ).props("color=primary" if all_active else "outline").classes("kiosk-btn-touch px-4")
+                    on_click=lambda: _select_category("all"),
+                ).props(
+                    f'{"color=primary" if all_active else "outline"} aria-pressed="{str(all_active).lower()}"'
+                ).classes("kiosk-btn-touch px-4")
 
                 for cat in state.catalog.broad_categories:
                     count = state.catalog.category_counts.get(cat, 0)
@@ -95,61 +98,61 @@ def render_wall_view(
                     is_active = state.category_filter == cat
                     ui.button(
                         f"{cat} ({count})",
-                        on_click=lambda _, c=cat: select_category(c),
-                    ).props("color=primary" if is_active else "outline").classes("kiosk-btn-touch px-4")
+                        on_click=lambda _, c=cat: _select_category(c),
+                    ).props(
+                        f'{"color=primary" if is_active else "outline"} aria-pressed="{str(is_active).lower()}"'
+                    ).classes("kiosk-btn-touch px-4")
 
-            matches = state.catalog.filter_top_level(
-                category=state.category_filter,
-                era_id=state.era_filter,
-                maker=state.maker_filter,
-            )
-            visible = matches[: state.wall_limit]
+        def _select_category(category_key: str) -> None:
+            state.touch()
+            state.category_filter = category_key
+            state.wall_limit = PAGE_SIZE
+            draw_pills()
+            redraw_grid(reset=True)
 
-            results_header.clear()
-            with results_header:
-                ui.label(f"Showing {len(visible)} of {len(matches)} curated exhibits").classes(
-                    "text-sm font-semibold opacity-80"
+        def _update_filter(attr: str, value: Any) -> None:
+            state.touch()
+            setattr(state, attr, value)
+            state.wall_limit = PAGE_SIZE
+            redraw_grid(reset=True)
+
+        def _load_more() -> None:
+            state.touch()
+            prev_limit = state.wall_limit
+            state.wall_limit += PAGE_SIZE
+            redraw_grid(reset=False, prev_limit=prev_limit)
+
+        def redraw_grid(reset: bool = True, prev_limit: int = 0) -> None:
+            if reset:
+                current_matches["items"] = state.catalog.filter_top_level(
+                    category=state.category_filter,
+                    era_id=state.era_filter,
+                    maker=state.maker_filter,
                 )
-                ui.label("Tap any card to inspect details, parts, and QR link").classes(
-                    "text-xs opacity-65"
-                )
+            matches = current_matches["items"]
+            visible_count = min(state.wall_limit, len(matches))
 
-            grid_container.clear()
+            if count_label is not None:
+                count_label.set_text(f"Showing {visible_count} of {len(matches)} curated exhibits")
+
+            if reset:
+                grid_container.clear()
+                slice_items = matches[:visible_count]
+            else:
+                slice_items = matches[prev_limit:visible_count]
+
             with grid_container:
-                if not visible:
+                if reset and not slice_items:
                     with ui.card().classes("col-span-full p-8 text-center kiosk-subpanel"):
                         ui.label("No exhibits matched that combination.").classes("text-lg font-bold")
                         ui.button("Reset Filters", on_click=state.reset_filters).props("color=primary").classes(
                             "kiosk-btn-touch mt-3"
                         )
                 else:
-                    for exhibit in visible:
+                    for exhibit in slice_items:
                         render_exhibit_card(exhibit, state, on_open_detail)
 
-            load_more_row.clear()
-            if len(visible) < len(matches):
-                with load_more_row:
-                    remaining = len(matches) - len(visible)
-                    step = min(PAGE_SIZE, remaining)
-                    ui.button(
-                        f"Load {step} More Exhibits ({remaining} remaining)",
-                        icon="expand_more",
-                        on_click=lambda: _load_more(state, redraw),
-                    ).props("outline size=lg").classes("kiosk-btn-touch px-6")
+            render_load_more_control(load_more_row, len(matches), visible_count, "Exhibits", _load_more)
 
-        redraw()
-
-
-def _update_filter(state: KioskState, attr: str, value: Any, refresh_cb: Callable[[], None]) -> None:
-    """Update one filter field, reset pagination, and redraw pills and cards."""
-    state.touch()
-    setattr(state, attr, value)
-    state.wall_limit = PAGE_SIZE
-    refresh_cb()
-
-
-def _load_more(state: KioskState, refresh_cb: Callable[[], None]) -> None:
-    """Increase Curiosity Wall page limit and redraw cards."""
-    state.touch()
-    state.wall_limit += PAGE_SIZE
-    refresh_cb()
+        draw_pills()
+        redraw_grid(reset=True)
